@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>E6-B Flight Computer</title>
+    
+    <!-- jQuery is REQUIRED by your script before it runs -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #333;
+            font-family: Arial, sans-serif;
+            -webkit-touch-callout: none;
+            user-select: none;
+        }
+
+        /* Main Container for Pan/Zoom */
+        #main-body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #pan-layer {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #wrap {
+            width: 100%;
+            height: 100%;
+            /* Snap.svg attaches here */
+        }
+
+        /* UI Overlay / HUD */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to SVG */
+        }
+
+        /* Sidebar Menu */
+        .sidebar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 250px;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            display: none; /* Hidden by default, toggled by script */
+            pointer-events: auto;
+            color: white;
+            padding: 20px;
+        }
+
+        #main-menu-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 900;
+            cursor: pointer;
+            pointer-events: auto;
+            font-size: 24px;
+            color: white;
+            background: rgba(0,0,0,0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        /* Bottom Controls */
+        .buttons {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            pointer-events: auto;
+            display: flex;
+            gap: 10px;
+        }
+
+        .button-ctrl {
+            background: #444;
+            color: white;
+            border: 1px solid #666;
+            padding: 10px 15px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .button-ctrl.disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        /* Top Info Bar */
+        .info-bar {
+            position: absolute;
+            top: 0;
+            right: 0;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 10px 20px;
+            pointer-events: auto;
+            display: flex;
+            gap: 20px;
+            border-bottom-left-radius: 10px;
+        }
+
+        #flip-e6b {
+            background: #FF671F;
+            border: none;
+            color: white;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        /* Modals (Quiz, Practice, Interactive) */
+        .modal, .custom-modal, #modal_interactive {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.4);
+        }
+
+        .form-container, .custom-modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 500px;
+            max-height: 80%;
+            overflow-y: auto;
+            border-radius: 5px;
+        }
+        
+        .modal-header { font-size: 18px; font-weight: bold; margin-bottom: 10px; }
+        .modal-body { margin-bottom: 20px; }
+        
+        /* Navigation List Styles */
+        ul { list-style-type: none; padding: 0; }
+        li { padding: 10px; border-bottom: 1px solid #555; cursor: pointer; }
+        li:hover { background: #444; }
+        
+        .fake-checkbox { display: inline-block; width: 15px; height: 15px; border: 1px solid #fff; margin-right: 10px; }
+        .fake-checkbox-checked { background: #FF671F; }
+
+    </style>
+</head>
+<body>
+
+    <!-- Main Wrapper that script looks for -->
+    <div id="wrap">
+        <div id="main-body">
+            <!-- The Panzoom Layer -->
+            <div id="pan-layer">
+                <!-- The SVG container Snap.svg will load into -->
+                <!-- Script looks for 'html' class addition, handled by script -->
+                <!-- Script looks for '#flight-computer' inside loaded SVG -->
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Elements Referenced by Script -->
+    
+    <!-- Menu Button -->
+    <div id="main-menu-btn">&#9776; Menu</div>
+
+    <!-- Top Right Info / Toggle -->
+    <div class="info-bar">
+        <div id="mode-display">Mode: Simulation</div>
+        <button id="flip-e6b">Goto: Wind-Side</button>
+        <!-- <img id="sound_icon" src="assets/img/soundIcon_off.png" width="20" class="audio" style="cursor:pointer;"> -->
+        <img id="file-icon" src="" width="20" style="display:none;">
+    </div>
+
+    <!-- Bottom Right Controls -->
+    <div class="buttons">
+        <button class="button-ctrl zoom-in">+</button>
+        <button class="button-ctrl zoom-out">-</button>
+        <button class="button-ctrl reset">Reset</button>
+    </div>
+
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <!-- <img id="logo" src="assets/img/und-aerospace-logo-white.png" width="100%" style="margin-bottom:20px;"> -->
+        <div id="leftside-navigation">
+            <ul>
+                <li id="display" class="mode"><a>Simulation</a></li>
+                <li id="list-tutorial-a">
+                    Tutorials <span class="down-arrow-gg-icon"></span>
+                    <ul id="list-tutorial" style="display:none">
+                        <!-- Tutorials generated by logic or hardcoded links -->
+                        <li id="menu-tutorial" class="disable-tutorial-item">Basic</li>
+                        <!-- Add specific IDs referenced in tutorial array if needed -->
+                    </ul>
+                </li>
+                <li id="resume-tutorial" style="display:none">Resume Tutorial</li>
+                <li id="practice" class="mode"><a>Practice</a></li>
+                <li id="quiz" class="mode"><a>Quiz</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Modals (Hidden by default) -->
+    
+    <!-- Interactive Modal (Generated dynamically by createModal, but container needed) -->
+    <div id="modal_interactive"></div>
+
+    <!-- Practice Modal -->
+    <div id="practiceModal" class="modal">
+        <div class="form-container">
+            <div class="modal-header">Practice Setup</div>
+            <div class="modal-body">
+                <label>Select Problems:</label><br>
+                <input type="checkbox" class="practiceType" value="10" id="pt10"> <label for="pt10">Multiplication</label><br>
+                <input type="checkbox" class="practiceType" value="12" id="pt12"> <label for="pt12">Division</label><br>
+                <input type="checkbox" class="practiceType" value="21" id="pt21"> <label for="pt21">Fuel Burn</label><br>
+                <!-- Add other types based on script arrays -->
+                <br>
+                <label>Number of Problems:</label>
+                <input type="number" id="practice_pcount" value="5">
+            </div>
+            <button class="practice-resume button-ctrl">Start</button>
+            <button class="practice-close button-ctrl">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Quiz Modal -->
+    <div id="quizModal" class="modal">
+        <div class="form-container">
+            <div class="modal-header">Quiz</div>
+            <div class="modal-body">
+                <h3 id="quiz-name">Quiz Name</h3>
+                <p>Number of Questions: <span id="q_num_p">10</span></p>
+                <p id="attempt-header"></p>
+            </div>
+            <button class="quiz-resume button-ctrl">Start Quiz</button>
+            <button class="quiz-close button-ctrl">Close</button>
+        </div>
+    </div>
+
+    <!-- Score Modal -->
+    <div id="scoreModal" class="modal">
+        <div class="form-container">
+            <div class="modal-header">Results</div>
+            <div class="modal-body" id="score-body"></div>
+            <button class="score-close button-ctrl">Close</button>
+        </div>
+    </div>
+
+    <!-- Forms Containers (Populated by JS) -->
+    <div id="practice-popup" class="modal"></div>
+    <div id="quiz-popup" class="modal"></div>
+
+    <!-- Arrow Pointer SVG (Hidden, used for tutorials) -->
+    <svg id="arrow-pointer" style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:999;">
+        <circle name="start-circle" r="5" fill="red"></circle>
+        <circle name="start-point" r="2" fill="black"></circle>
+        <path name="line-between" stroke="red" stroke-width="2" fill="none"></path>
+        <circle name="end-point" r="2" fill="black"></circle>
+        <g name="end-arrow">
+            <polygon points="0,0 -5,-10 5,-10" fill="red"></polygon>
+        </g>
+    </svg>
+
+    <!-- THE SCRIPT YOU PROVIDED -->
+    <script>
+    /* 
+       PASTE YOUR ENTIRE JAVASCRIPT CODE HERE.
+       Because the script you provided is extremely long, 
+       I am not repeating it in this block to save space.
+       
+       Paste everything starting from:
+       if ("undefined" == typeof jQuery) ...
+       
+       Ending at:
+       ... }); (The end of the script)
+    */
+
+    // Define this globally so the script doesn't crash if user settings aren't passed via LTI
+    var userAppSetting = {
+        e6b_mode: "all", // 'all', 'tutorial', 'practice', 'quiz'
+        e6b_quiz_length: 10,
+        out_of_points: 100,
+        grading_enabled: false,
+        attempts_enabled: false,
+        e6b_answer_tolerance_percent: 5,
+        cat_list: "10_AND_12_AND_21_AND_31" // Default categories
+    };
+    
+    // Handle LTI Disabled mode gracefully
+    var LTIDisabled = true; 
+    </script>
+
+    <script src="e6b.js"></script>
+
+    <!-- 
+       IMPORTANT:
+       1. Paste your JS code into the script tag above.
+       2. Ensure you have a folder 'e6b_assets/svg/' containing 'e6-b-sliderule.svg' and 'e6-b-wind.svg'.
+    -->
+
+</body>
+</html>
